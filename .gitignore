@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Project specific
+data/output/
+data/chroma_db/
+data/*.log
+app/data/
+*.tmp
+
+# API keys / sensitive config
+config/settings.yaml
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Claude Code
+.claude/

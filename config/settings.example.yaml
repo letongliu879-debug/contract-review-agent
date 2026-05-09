@@ -1,0 +1,92 @@
+# 合同审查助手全局配置
+# 复制此文件为 settings.yaml 并填入真实的 API Key
+
+# LLM模型配置
+llm:
+  # 默认使用的模型
+  default_model: deepseek
+  models:
+    deepseek:
+      model_name: "deepseek-chat"
+      api_base: "https://api.deepseek.com/v1"
+      api_key: "${DEEPSEEK_API_KEY}"  # 从环境变量读取
+      temperature: 0.1
+      max_tokens: 4096
+    zhipu:
+      model_name: "GLM-4.5-Air"
+      api_base: "https://open.bigmodel.cn/api/paas/v4"
+      api_key: "${ZHIPU_API_KEY}"
+      temperature: 0.1
+      max_tokens: 4096
+    qwen:
+      model_name: "qwen-plus"
+      api_base: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+      api_key: "${QWEN_API_KEY}"
+      temperature: 0.1
+      max_tokens: 4096
+
+# 多模态模型配置（用于OCR降级）
+multimodal_llm:
+  default_model: zhipu
+  models:
+    zhipu:
+      model_name: "glm-4v"
+      api_base: "https://open.bigmodel.cn/api/paas/v4"
+      api_key: "${ZHIPU_API_KEY}"
+      temperature: 0.1
+      max_tokens: 4096
+
+# Embedding模型配置（Ollama本地）
+embedding:
+  model_name: "mxbai-embed-large"
+  base_url: "http://localhost:11434"
+
+# RAG配置
+rag:
+  chroma_persist_dir: "data/chroma_db"
+  chunk_size: 200
+  chunk_overlap: 30
+  retrieval_top_k: 5
+
+# 幻觉过滤配置
+hallucination_filter:
+  enabled: true
+
+# 审查配置
+review:
+  confidence_thresholds:
+    high: 0.8
+    medium: 0.5
+    low: 0.0
+  pass_threshold: 0.3
+
+# OCR配置
+ocr:
+  engine: "easyocr"
+  languages: ["ch_sim", "en"]
+
+# 文件解析配置
+parser:
+  pdf_fallback_chain:
+    - text_extract
+    - ocr
+    - multimodal_llm
+
+# 日志配置
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: "data/app.log"
+  detailed_llm_logging: false
+
+# LangSmith 追踪配置
+langsmith:
+  enabled: false
+  api_key: "${LANGSMITH_API_KEY}"
+  project: "contract-review"
+  tracing: true
+
+# 路径配置
+paths:
+  knowledge_base: "knowledge_base"
+  output: "data/output"
