@@ -36,3 +36,10 @@ config/settings.yaml
 
 # Claude Code
 .claude/
+
+# HuggingFace model cache
+.cache/huggingface/
+*.cache
+
+# Jieba
+/tmp/
