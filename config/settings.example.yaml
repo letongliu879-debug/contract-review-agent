@@ -37,16 +37,31 @@ multimodal_llm:
       max_tokens: 4096
 
 # Embedding模型配置（Ollama本地）
+# 推荐 bge-m3，中文效果更好：ollama pull bge-m3
 embedding:
-  model_name: "mxbai-embed-large"
+  model_name: "bge-m3"
   base_url: "http://localhost:11434"
 
 # RAG配置
 rag:
   chroma_persist_dir: "data/chroma_db"
-  chunk_size: 200
-  chunk_overlap: 30
+  chunk_size: 800
+  chunk_overlap: 80
   retrieval_top_k: 5
+
+  # 混合检索（BM25 + 向量 + RRF 融合）
+  hybrid:
+    enabled: true
+    bm25_top_k: 20     # BM25 粗排召回数
+    vector_top_k: 10   # 向量粗排召回数
+    rrf_k: 60          # RRF 平滑常数
+
+  # 重排序（BGE-Reranker cross-encoder 精排）
+  reranker:
+    enabled: true
+    model_name: "BAAI/bge-reranker-base"  # 或 v2-m3（多语言，更大）
+    threshold: -3.0
+    use_fp16: false
 
 # 幻觉过滤配置
 hallucination_filter:
@@ -71,6 +86,10 @@ parser:
     - text_extract
     - ocr
     - multimodal_llm
+  # RAGFlow deepdoc 版面解析（可选，不配置则用增强版 pdfplumber）
+  deepdoc:
+    enabled: false
+    ragflow_path: ""    # RAGFlow 仓库路径，如 "/home/user/ragflow"
 
 # 日志配置
 logging:
