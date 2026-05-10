@@ -161,7 +161,21 @@ class KnowledgeIndexer:
 
     @staticmethod
     def _read_pdf(file_path: Path) -> str:
-        """读取pdf文件"""
+        """读取pdf文件（优先用 deepdoc，不可用时回退到 pdfplumber）"""
+        # 尝试 deepdoc（如果配置了可用）
+        try:
+            ragflow_path = config.get("parser.deepdoc.ragflow_path", "")
+            if ragflow_path and Path(ragflow_path).exists():
+                import sys
+                if ragflow_path not in sys.path:
+                    sys.path.insert(0, ragflow_path)
+                from deepdoc.parser import PdfParser as RfPdfParser
+                chunks = RfPdfParser()(str(file_path))
+                return "\n\n".join(c.get("text", "") for c in chunks if c.get("text"))
+        except Exception:
+            pass
+
+        # 回退 pdfplumber
         import pdfplumber
         texts = []
         with pdfplumber.open(str(file_path)) as pdf:

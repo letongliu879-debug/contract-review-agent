@@ -8,7 +8,8 @@ from src.llm.chains import create_review_chain, parse_json_from_text
 from src.llm.langsmith_setup import setup_langsmith
 from src.llm.model_factory import ModelFactory
 from src.parsers import ParserFactory
-from src.rag.retriever import retriever
+from src.rag.hybrid_retriever import hybrid_retriever
+from src.rag.reranker import reranker
 from src.reviewers.base import Reviewer, load_required_clauses, parse_pass_result, build_pass_issues
 from src.utils.config_loader import config
 from src.utils.logger import logger
@@ -41,6 +42,20 @@ def _do_parse_pass(result):
     issues = build_pass_issues(can_pass, confidence, reason)
     summary = f"{'可以直接通过' if can_pass else '需要进一步审核'}: {reason}"
     return issues, summary, raw_dict
+
+
+def _format_retrieval_results(results: list[dict]) -> str:
+    """将检索结果列表格式化为 reviewer 可消费的文本"""
+    if not results:
+        return "暂无相关法规参考"
+    formatted = []
+    for i, r in enumerate(results, 1):
+        source = r["metadata"].get("file_name", "未知来源")
+        score_info = r.get("rerank_score") or r.get("score", 0)
+        formatted.append(
+            f"[{i}] 来源: {source} (相关度: {score_info:.3f})\n{r['text']}"
+        )
+    return "\n\n".join(formatted)
 
 
 class ContractPipeline:
@@ -101,8 +116,48 @@ class ContractPipeline:
             contract_type = self._classify_contract_type(contract_text, llm)
             logger.info(f"自动识别合同类型: {contract_type}")
 
-        # 2. RAG检索
-        reference_laws = retriever.retrieve_for_review(contract_type, contract_text)
+        # 2. RAG 检索（混合检索 + 重排序）
+        # 阶段一：混合检索（BM25 + 向量 → RRF 融合），召回 top 10
+        hybrid_enabled = config.get("rag.hybrid.enabled", True)
+        rerank_enabled = config.get("rag.reranker.enabled", True)
+
+        if hybrid_enabled:
+            from src.rag.hybrid_retriever import hybrid_retriever
+            hybrid_retriever._ensure_bm25_index(contract_type)
+            # 先获取粗排结果
+            queries = hybrid_retriever._generate_queries(contract_text)
+            all_results = []
+            for q in queries:
+                results = hybrid_retriever.retrieve(contract_type, q, top_k=10)
+                all_results.extend(results)
+            # 去重
+            seen = set()
+            unique_results = []
+            for r in all_results:
+                key = r["text"][:100]
+                if key not in seen:
+                    seen.add(key)
+                    unique_results.append(r)
+            unique_results.sort(key=lambda r: r.get("score", 0), reverse=True)
+            unique_results = unique_results[:15]
+
+            # 阶段二：重排序（cross-encoder 精排）
+            if rerank_enabled and unique_results:
+                # 用合同的前 256 字作为精排查询（reranker 的 max_length 限制）
+                rerank_query = contract_text[:256]
+                reranked = reranker.rerank(rerank_query, unique_results, top_k=5)
+                if reranked:
+                    reference_laws = reranker.rerank_text(rerank_query, unique_results, top_k=5)
+                else:
+                    # reranker 不可用，用 RRF 分数格式化输出
+                    reference_laws = _format_retrieval_results(unique_results[:5])
+            else:
+                reference_laws = _format_retrieval_results(unique_results[:5])
+        else:
+            # 降级：使用旧的纯向量检索
+            from src.rag.retriever import retriever
+            reference_laws = retriever.retrieve_for_review(contract_type, contract_text)
+
         is_empty = reference_laws == "暂无相关法规参考"
         logger.info(f"RAG检索完成: {'无结果' if is_empty else f'{len(reference_laws)}字'}")
 
